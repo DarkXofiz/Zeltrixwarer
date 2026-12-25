@@ -33,6 +33,11 @@ public class ElytraHelper extends Module {
     private int cooldown, airTicks, jumpDelay = 2, failedStarts, flightTicks;
     private boolean wasFlying;
 
+    public static boolean swapping;
+    public static long lastElytraAttackTime;
+    public static ElytraHelper getInstance() { return thunder.hack.core.manager.client.ModuleManager.elytraHelper; }
+    public boolean isSwingEnabled() { return false; }
+
     public ElytraHelper() {
         super("ElytraHelper", Module.Category.PLAYER);
     }
