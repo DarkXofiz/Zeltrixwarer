@@ -169,7 +169,7 @@ public class ElytraHelper extends Module {
                 });
     }
 
-    private void useFirework() {
+    public void useFirework() {
         if (!mc.player.isFallFlying()) return;
 
         if (mc.player.getOffHandStack().isOf(Items.FIREWORK_ROCKET)) {
