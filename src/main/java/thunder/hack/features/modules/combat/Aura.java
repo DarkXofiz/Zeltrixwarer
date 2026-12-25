@@ -61,6 +61,14 @@ public class Aura extends Module {
     public final Setting<Boolean> tpsSync = new Setting<>("TPS sync", false);
     public final Setting<Boolean> deathDisable = new Setting<>("Disable after death", true);
 
+    public final Setting<Boolean> pressShield = new Setting<>("Press shield", false);
+    public final Setting<Boolean> critsInWater = new Setting<>("Crits in water", true, v -> critsOnly.getValue());
+    public final Setting<Boolean> aimAssist = new Setting<>("Aim Assist", false);
+    public final Setting<Float> yawAssist = new Setting<>("Yaw assist", 10.0F, 1.0F, 45.0F, v -> aimAssist.getValue());
+    public final Setting<Float> pitchAssist = new Setting<>("Pitch assist", 5.0F, 1.0F, 45.0F, v -> aimAssist.getValue());
+
+    private boolean shieldHeld;
+
     // diger siniflar (Rotations, mixin'ler) bu alanlari okuyor
     public final Setting<Mode> rotationMode = new Setting<>("RotationMode", Mode.Track, v -> false);
     public final Setting<Switch> switchMode = new Setting<>("AutoWeapon", Switch.None, v -> false);
@@ -89,6 +97,7 @@ public class Aura extends Module {
     public void onDisable() {
         super.onDisable();
         target = null;
+        releaseShield();
     }
 
     @EventHandler
@@ -104,9 +113,20 @@ public class Aura extends Module {
         if (target == null) {
             rotationYaw = mc.player.getYaw();
             rotationPitch = mc.player.getPitch();
+            releaseShield();
             return;
         }
+        if (aimAssist.getValue()) {
+            // gorunen kamera hedefe yavasca yaklasir
+            rotationYaw = mc.player.getYaw();
+            rotationPitch = mc.player.getPitch();
+        }
         rotate();
+        if (aimAssist.getValue()) {
+            mc.player.setYaw(rotationYaw);
+            mc.player.setPitch(rotationPitch);
+        }
+        holdShield();
     }
 
     @EventHandler
@@ -133,6 +153,10 @@ public class Aura extends Module {
         boolean flying = mc.player.isFallFlying();
         float maxYaw = flying ? elytraYawSpeed.getValue() : yawSpeed.getValue();
         float maxPitch = flying ? elytraPitchSpeed.getValue() : pitchSpeed.getValue();
+        if (aimAssist.getValue()) {
+            maxYaw = yawAssist.getValue();
+            maxPitch = pitchAssist.getValue();
+        }
         rotationYaw += MathHelper.clamp(MathHelper.wrapDegrees(yaw - rotationYaw), -maxYaw, maxYaw);
         rotationPitch = MathHelper.clamp(rotationPitch + MathHelper.clamp(pitch - rotationPitch, -maxPitch, maxPitch), -90.0F, 90.0F);
     }
@@ -164,7 +188,8 @@ public class Aura extends Module {
 
     private boolean canCrit() {
         if (onlyJumping.getValue() && !mc.options.jumpKey.isPressed()) return true;
-        if (mc.player.isTouchingWater() || mc.player.isClimbing() || mc.player.hasVehicle()
+        if (mc.player.isTouchingWater()) return critsInWater.getValue();
+        if (mc.player.isClimbing() || mc.player.hasVehicle()
                 || mc.player.hasStatusEffect(StatusEffects.BLINDNESS) || mc.player.isFallFlying()) return true;
         return !mc.player.isOnGround() && mc.player.fallDistance > 0.0F;
     }
@@ -180,6 +205,7 @@ public class Aura extends Module {
         boolean swapped = axe >= 0 && axe < 9;
         if (swapped) sendPacket(new UpdateSelectedSlotC2SPacket(axe));
 
+        releaseShield();
         mc.interactionManager.attackEntity(mc.player, target);
         mc.player.swingHand(Hand.MAIN_HAND);
 
@@ -190,6 +216,22 @@ public class Aura extends Module {
         if (randomize.getValue()) interval += (long) (Math.random() * 40.0);
         nextClick = System.currentTimeMillis() + interval;
         delay = randomize.getValue() ? (int) (Math.random() * 3.0) : 0;
+    }
+
+    private void holdShield() {
+        if (!pressShield.getValue() || !mc.player.getOffHandStack().isOf(Items.SHIELD)) {
+            releaseShield();
+            return;
+        }
+        if (!mc.player.isUsingItem()) {
+            mc.interactionManager.interactItem(mc.player, Hand.OFF_HAND);
+            shieldHeld = true;
+        }
+    }
+
+    private void releaseShield() {
+        if (shieldHeld && mc.player != null) mc.interactionManager.stopUsingItem(mc.player);
+        shieldHeld = false;
     }
 
     private double distanceTo(Entity entity) {
